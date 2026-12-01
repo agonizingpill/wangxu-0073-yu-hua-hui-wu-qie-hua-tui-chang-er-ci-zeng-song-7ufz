@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from pydantic import BaseModel, Field
 from core.errors import DomainError
-from domain import donation_selection, flower_inventory as flowers, recipient_promises
+from domain import donation_selection, flower_inventory as flowers, outage, recipient_promises
 
 
 class ReserveInput(BaseModel):
@@ -43,9 +43,14 @@ def handoff(conn, offer, data, actor):
     latest = min(need["pickup_at"]+timedelta(minutes=30),need["display_until"])
     if actual.tzinfo is None or not earliest <= actual < latest:
         raise DomainError(409, "Pickup is outside the promised recipient display window")
+    # Power-outage supplements change the adopted mixed-condition risk. When a
+    # supplement exists, signing is deferred unless the newest estimate is ready
+    # and every bundle clears the original probability threshold.
+    outage.assert_signable(conn, offer["code"])
     row = conn.execute(
         "INSERT INTO recipient_pickups(offer,actual_pickup,receipt,verified_by) VALUES (%s,%s,%s,%s) RETURNING *",
         (offer["code"],actual,data.receipt,actor),
     ).fetchone()
+    adoption = outage.record_adoption(conn, offer["code"], actor)
     conn.execute("UPDATE donation_offers SET phase='handed_over' WHERE code=%s", (offer["code"],))
-    return row
+    return {**row, "adoption": adoption}

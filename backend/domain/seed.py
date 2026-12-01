@@ -11,3 +11,10 @@ def seed(conn):
             "VALUES (%s,'gerbera','cool',%s,%s) ON CONFLICT DO NOTHING",
             (f"SUN-H-{index+1:02}",hour,index not in {2,6,10,13,16,17}),
         )
+    # Room-temperature observations for the same gerbera type (power-outage transfers).
+    for index, hour in enumerate((5,7,9,10,12,14,16,18,20,22,24,26,28,30,32,34,36,40)):
+        conn.execute(
+            "INSERT INTO appearance_trials(ref,variety,keeping,duration_hours,lost_display) "
+            "VALUES (%s,'gerbera','room',%s,%s) ON CONFLICT DO NOTHING",
+            (f"SUN-R-{index+1:02}",hour,index not in {2,6,10,13,16,17}),
+        )

@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends
 from core.access import allow
 from core.db import transaction
-from domain import collection_desk, donation_selection, flower_inventory as flowers, recipient_promises
+from domain import collection_desk, donation_selection, flower_inventory as flowers, outage, recipient_promises
 
 router = APIRouter(tags=["Retired flowers and secondary giving"])
 
@@ -49,9 +49,17 @@ def submit(data: donation_selection.OfferInput, _user=Depends(allow("operator","
 def detail(code: flowers.Code, _user=Depends(allow())):
     with transaction() as conn:
         row = donation_selection.proposal(conn,code)
+        bundles = donation_selection.subset(conn,code)
         scores = conn.execute("SELECT * FROM residual_display WHERE offer=%s", (code,)).fetchone()
         pickup = conn.execute("SELECT * FROM recipient_pickups WHERE offer=%s", (code,)).fetchone()
-        return {"offer": row, "bundles": donation_selection.subset(conn,code), "forecast": scores, "pickup": pickup}
+        outage_view = outage.offer_view(conn, code)
+        return {"offer": row, "bundles": bundles, "forecast": scores, "pickup": pickup,
+                "outage": outage_view,
+                "outage_intervals": outage_view["merged_intervals"] if outage_view else [],
+                "bundle_probabilities": outage_view["bundle_probabilities"] if outage_view else [],
+                "per_bundle_probabilities": outage_view["per_bundle_probabilities"] if outage_view else [],
+                "bundle_survival": outage_view["assessments"] if outage_view else [],
+                "signing_assessment": outage_view["adoption"] if outage_view else None}
 
 
 @router.post("/offers/{code}/reserve", status_code=201)
